@@ -1,5 +1,4 @@
 #!/bin/bash
-. init.sh
 set -ex
 
 usage="Usage: $0 <create|update|delete> <qa|prod>"
