@@ -12,6 +12,7 @@ import (
 	"github.com/Ryan-A-B/beddybytes/golang/internal/eventlog"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/events"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/fatal"
+	"github.com/Ryan-A-B/beddybytes/golang/internal/logx"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/models"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/paymentrepository/internal/checkoutsessions"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/subscription"
@@ -185,11 +186,15 @@ func (handler *CommandHandler) RecordCheckoutSessionEvent(ctx context.Context, i
 	if notification == nil {
 		return nil
 	}
-	return handler.SyncCheckoutSession(ctx, SyncCheckoutSessionInput{CheckoutSessionID: notification.CheckoutSessionID})
+	return handler.SyncCheckoutSession(ctx, SyncCheckoutSessionInput{
+		CheckoutSessionID:      notification.CheckoutSessionID,
+		RequireRecordedSession: false,
+	})
 }
 
 type SyncCheckoutSessionInput struct {
-	CheckoutSessionID string
+	CheckoutSessionID      string
+	RequireRecordedSession bool
 }
 
 func (handler *CommandHandler) SyncCheckoutSession(ctx context.Context, input SyncCheckoutSessionInput) (err error) {
@@ -200,8 +205,11 @@ func (handler *CommandHandler) SyncCheckoutSession(ctx context.Context, input Sy
 			return
 		}
 		if _, exists := handler.sessionIDs[input.CheckoutSessionID]; !exists {
-			err = ErrCheckoutSessionNotFound
-			return
+			if input.RequireRecordedSession {
+				err = ErrCheckoutSessionNotFound
+				return
+			}
+			logx.Warnf("%v in event log: %q", ErrCheckoutSessionNotFound, input.CheckoutSessionID)
 		}
 		coalescingSyncQueue, ok := handler.coalescingSyncQueueByCheckoutSessionID[input.CheckoutSessionID]
 		if !ok {

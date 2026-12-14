@@ -49,22 +49,28 @@ func (log *webhookSyncLog) Append(ctx context.Context, input eventlog.AppendInpu
 }
 
 func TestSignedThinWebhookRetrievesAndAcknowledgesOnlyAfterDurableFulfillment(t *testing.T) {
-	for _, failPersistence := range []bool{false, true} {
-		name := "success"
-		if failPersistence {
-			name = "persistence failure"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		recorded        bool
+		failPersistence bool
+	}{
+		{name: "recorded session", recorded: true},
+		{name: "unrecorded session"},
+		{name: "persistence failure", recorded: true, failPersistence: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			lifetime, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			rawLog := eventlog.NewFileEventLog(&eventlog.NewFileEventLogInput{FolderPath: t.TempDir()})
 			if _, err := rawLog.Append(lifetime, eventlog.AppendInput{Type: events.TypeAccountCreatedV2, Data: []byte(`{"account_id":"account-1"}`)}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := rawLog.Append(lifetime, eventlog.AppendInput{Type: events.TypeStripeCheckoutSessionStarted, AccountID: "account-1", Data: []byte(`{"session_id":"cs_fixture","checkout_url":"https://checkout.stripe.com/cs_fixture"}`)}); err != nil {
-				t.Fatal(err)
+			if test.recorded {
+				if _, err := rawLog.Append(lifetime, eventlog.AppendInput{Type: events.TypeStripeCheckoutSessionStarted, AccountID: "account-1", Data: []byte(`{"session_id":"cs_fixture","checkout_url":"https://checkout.stripe.com/cs_fixture"}`)}); err != nil {
+					t.Fatal(err)
+				}
 			}
-			log := &webhookSyncLog{EventLog: rawLog, grantEntered: make(chan struct{}, 1), releaseGrant: make(chan struct{}), fail: failPersistence}
+			log := &webhookSyncLog{EventLog: rawLog, grantEntered: make(chan struct{}, 1), releaseGrant: make(chan struct{}), fail: test.failPersistence}
 			var retrieves atomic.Int32
 			backend := stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{MaxNetworkRetries: stripe.Int64(0), HTTPClient: &http.Client{Transport: webhookSyncTransport(func(request *http.Request) (*http.Response, error) {
 				retrieves.Add(1)
@@ -104,7 +110,7 @@ func TestSignedThinWebhookRetrievesAndAcknowledgesOnlyAfterDurableFulfillment(t 
 			select {
 			case response := <-finished:
 				want := http.StatusOK
-				if failPersistence {
+				if test.failPersistence {
 					want = http.StatusInternalServerError
 				}
 				if response.Code != want {
@@ -119,7 +125,7 @@ func TestSignedThinWebhookRetrievesAndAcknowledgesOnlyAfterDurableFulfillment(t 
 				t.Fatal(err)
 			}
 			wantLicense := models.LicenseTypePerpetual
-			if failPersistence {
+			if test.failPersistence {
 				wantLicense = models.LicenseTypeTrial
 			}
 			if license.Type != wantLicense {

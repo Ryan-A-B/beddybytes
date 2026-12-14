@@ -67,7 +67,10 @@ func (handlers *Handlers) Success(responseWriter http.ResponseWriter, request *h
 		handlers.redirect(responseWriter, request, "invalid_request")
 		return
 	}
-	err := handlers.Commands.SyncCheckoutSession(request.Context(), paymentrepository.SyncCheckoutSessionInput{CheckoutSessionID: sessionID})
+	err := handlers.Commands.SyncCheckoutSession(request.Context(), paymentrepository.SyncCheckoutSessionInput{
+		CheckoutSessionID:      sessionID,
+		RequireRecordedSession: true,
+	})
 	if err != nil {
 		logx.Warnln(err)
 		handlers.redirect(responseWriter, request, "temporarily_unavailable")
