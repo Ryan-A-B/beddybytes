@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"strings"
 
 	"github.com/gorilla/mux"
@@ -21,7 +20,7 @@ func addPaymentRoutes(router *mux.Router, eventLog eventlog.EventLog, key interf
 		Client:             stripe.NewClient(secretKey),
 		WebhookSecret:      internal.EnvStringOrFatal("STRIPE_WEBHOOK_SECRET"),
 		PriceID:            internal.EnvStringOrFatal("STRIPE_PERPETUAL_PRICE_ID"),
-		PerpetualProductID: os.Getenv("STRIPE_PERPETUAL_PRODUCT_ID"),
+		PerpetualProductID: internal.EnvStringOrFatal("STRIPE_PERPETUAL_PRODUCT_ID"),
 		SuccessURL:         apiOrigin + "/payments/stripe/success?session_id={CHECKOUT_SESSION_ID}",
 		CancelURL:          apiOrigin + "/payments/stripe/cancel",
 	})

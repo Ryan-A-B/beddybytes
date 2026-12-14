@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"sync"
 	"time"
 
@@ -261,14 +260,22 @@ func (handler *CommandHandler) syncCheckoutSession(ctx context.Context, checkout
 	if err != nil {
 		return err
 	}
-	if handler.perpetualProductID != "" && session != nil && session.Status == stripe.CheckoutSessionStatusComplete &&
-		session.LineItems != nil && !session.LineItems.HasMore {
-		matchesProduct := slices.ContainsFunc(session.LineItems.Data, func(item *stripe.LineItem) bool {
-			return item != nil && item.Price != nil && item.Price.Product != nil && item.Price.Product.ID == handler.perpetualProductID
-		})
-		if !matchesProduct {
-			logx.Warnf("Stripe checkout session %q has no line item for perpetual license product %q", checkoutSessionID, handler.perpetualProductID)
-		}
+	if session == nil {
+		return errors.New("failed to retrieve checkout session")
+	} else if session.LineItems == nil {
+		logx.Warnf("Stripe checkout session %q has no line items", checkoutSessionID)
+	} else if session.LineItems.HasMore {
+		logx.Warnf("Stripe checkout session %q line items is incomplete", checkoutSessionID)
+	} else if len(session.LineItems.Data) != 1 {
+		logx.Warnf("Stripe checkout session %q has %d line items", checkoutSessionID, len(session.LineItems.Data))
+	} else if session.LineItems.Data[0] == nil {
+		logx.Warnf("Stripe checkout session %q line item is nil", checkoutSessionID)
+	} else if session.LineItems.Data[0].Price == nil {
+		logx.Warnf("Stripe checkout session %q line item has no price", checkoutSessionID)
+	} else if session.LineItems.Data[0].Price.Product == nil {
+		logx.Warnf("Stripe checkout session %q line item has no product", checkoutSessionID)
+	} else if session.LineItems.Data[0].Price.Product.ID != handler.perpetualProductID {
+		logx.Warnf("Stripe checkout session %q line item product ID %q does not match perpetual product ID %q", checkoutSessionID, session.LineItems.Data[0].Price.Product.ID, handler.perpetualProductID)
 	}
 	return handler.fulfillCheckout(ctx, session)
 }
