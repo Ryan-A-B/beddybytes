@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/Ryan-A-B/beddybytes/golang/internal/accountrepository"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/eventlog"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/events"
+	"github.com/Ryan-A-B/beddybytes/golang/internal/logx"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/models"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/paymentrepository"
 	"github.com/stripe/stripe-go/v87"
@@ -49,16 +51,28 @@ func (log *webhookSyncLog) Append(ctx context.Context, input eventlog.AppendInpu
 }
 
 func TestSignedThinWebhookRetrievesAndAcknowledgesOnlyAfterDurableFulfillment(t *testing.T) {
+	const perpetualProductID = "prod_perpetual"
 	for _, test := range []struct {
-		name            string
-		recorded        bool
-		failPersistence bool
+		name               string
+		recorded           bool
+		failPersistence    bool
+		purchasedProductID string
 	}{
-		{name: "recorded session", recorded: true},
-		{name: "unrecorded session"},
-		{name: "persistence failure", recorded: true, failPersistence: true},
+		{name: "recorded session", recorded: true, purchasedProductID: perpetualProductID},
+		{name: "unrecorded session", purchasedProductID: perpetualProductID},
+		{name: "persistence failure", recorded: true, failPersistence: true, purchasedProductID: perpetualProductID},
+		{name: "product mismatch still fulfills", recorded: true, purchasedProductID: "prod_other"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			var mismatchWarnings atomic.Int32
+			warn := logx.Warnf
+			logx.Warnf = func(format string, args ...any) {
+				if strings.Contains(fmt.Sprintf(format, args...), `has no line item for perpetual license product "prod_perpetual"`) {
+					mismatchWarnings.Add(1)
+				}
+				warn(format, args...)
+			}
+			t.Cleanup(func() { logx.Warnf = warn })
 			lifetime, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			rawLog := eventlog.NewFileEventLog(&eventlog.NewFileEventLogInput{FolderPath: t.TempDir()})
@@ -77,9 +91,10 @@ func TestSignedThinWebhookRetrievesAndAcknowledgesOnlyAfterDurableFulfillment(t 
 				if request.Method != http.MethodGet || request.URL.Path != "/v1/checkout/sessions/cs_fixture" || request.URL.Query().Get("expand[0]") != "payment_intent" {
 					t.Errorf("unexpected retrieval: %s %s", request.Method, request.URL)
 				}
-				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Request: request, Body: io.NopCloser(strings.NewReader(`{"id":"cs_fixture","client_reference_id":"account-1","status":"complete","payment_status":"paid","payment_intent":{"id":"pi_fixture","status":"succeeded"}}`))}, nil
+				session := fmt.Sprintf(`{"id":"cs_fixture","client_reference_id":"account-1","status":"complete","payment_status":"paid","payment_intent":{"id":"pi_fixture","status":"succeeded"},"line_items":{"data":[{"price":{"product":%q}}]}}`, test.purchasedProductID)
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Request: request, Body: io.NopCloser(strings.NewReader(session))}, nil
 			})}})
-			commands := paymentrepository.NewStripeCommandHandler(paymentrepository.NewStripeCommandHandlerInput{EventLog: log, Client: stripe.NewClient("sk_test_fixture", stripe.WithBackends(&stripe.Backends{API: backend})), WebhookSecret: "whsec_fixture"})
+			commands := paymentrepository.NewStripeCommandHandler(paymentrepository.NewStripeCommandHandlerInput{EventLog: log, Client: stripe.NewClient("sk_test_fixture", stripe.WithBackends(&stripe.Backends{API: backend})), WebhookSecret: "whsec_fixture", PerpetualProductID: perpetualProductID})
 			router := paymentRouter(commands)
 			payload := []byte(`{"id":"evt_fixture","object":"v2.core.event","type":"v1.checkout.session.completed","related_object":{"id":"cs_fixture","type":"checkout.session","url":"/v1/checkout/sessions/cs_fixture"}}`)
 			signed := stripe.GenerateTestSignedPayload(&stripe.UnsignedPayload{Payload: payload, Secret: "whsec_fixture"})
@@ -133,6 +148,13 @@ func TestSignedThinWebhookRetrievesAndAcknowledgesOnlyAfterDurableFulfillment(t 
 			}
 			if retrieves.Load() != 1 {
 				t.Fatalf("retrieves=%d", retrieves.Load())
+			}
+			var wantWarnings int32
+			if test.purchasedProductID != perpetualProductID {
+				wantWarnings = 1
+			}
+			if got := mismatchWarnings.Load(); got != wantWarnings {
+				t.Fatalf("product mismatch warnings=%d want %d", got, wantWarnings)
 			}
 		})
 	}

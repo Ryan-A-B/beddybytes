@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -33,6 +34,7 @@ type CommandHandler struct {
 	eventLog                  eventlog.EventLog
 	cursor                    int64
 	checkoutSessionRepository checkoutsessions.Repository
+	perpetualProductID        string
 
 	eligibleAccounts     map[string]*models.License
 	sessionInfoByAccount map[string]*CheckoutSessionInfo
@@ -56,12 +58,14 @@ func (info *CheckoutSessionInfo) HasExpired() bool {
 type NewCommandHandlerInput struct {
 	EventLog                  eventlog.EventLog
 	CheckoutSessionRepository checkoutsessions.Repository
+	PerpetualProductID        string
 }
 
 func NewCommandHandler(input NewCommandHandlerInput) *CommandHandler {
 	return &CommandHandler{
 		eventLog:                  input.EventLog,
 		checkoutSessionRepository: input.CheckoutSessionRepository,
+		perpetualProductID:        input.PerpetualProductID,
 
 		eligibleAccounts:     make(map[string]*models.License),
 		sessionInfoByAccount: make(map[string]*CheckoutSessionInfo),
@@ -256,6 +260,15 @@ func (handler *CommandHandler) syncCheckoutSession(ctx context.Context, checkout
 	session, err := handler.checkoutSessionRepository.Retrieve(ctx, checkoutSessionID)
 	if err != nil {
 		return err
+	}
+	if handler.perpetualProductID != "" && session != nil && session.Status == stripe.CheckoutSessionStatusComplete &&
+		session.LineItems != nil && !session.LineItems.HasMore {
+		matchesProduct := slices.ContainsFunc(session.LineItems.Data, func(item *stripe.LineItem) bool {
+			return item != nil && item.Price != nil && item.Price.Product != nil && item.Price.Product.ID == handler.perpetualProductID
+		})
+		if !matchesProduct {
+			logx.Warnf("Stripe checkout session %q has no line item for perpetual license product %q", checkoutSessionID, handler.perpetualProductID)
+		}
 	}
 	return handler.fulfillCheckout(ctx, session)
 }

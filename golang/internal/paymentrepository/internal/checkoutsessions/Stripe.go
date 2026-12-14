@@ -51,6 +51,7 @@ func (repository *StripeRepository) Create(ctx context.Context, accountID string
 func (repository *StripeRepository) Retrieve(ctx context.Context, sessionID string) (checkoutSession *stripe.CheckoutSession, err error) {
 	params := &stripe.CheckoutSessionRetrieveParams{}
 	params.AddExpand("payment_intent")
+	params.AddExpand("line_items")
 	return repository.client.V1CheckoutSessions.Retrieve(ctx, sessionID, params)
 }
 
