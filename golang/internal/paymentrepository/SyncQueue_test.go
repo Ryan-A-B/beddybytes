@@ -29,6 +29,7 @@ func TestSyncQueueDoesNotRetainUnknownSessions(t *testing.T) {
 		EventLog: &emptyPaymentEventLog{},
 		CheckoutSessionRepository: &checkoutSessionRepositoryStub{
 			retrieve: func(context.Context, string) (*stripe.CheckoutSession, error) {
+				t.Error("looked up an unknown checkout session in Stripe")
 				return nil, errors.New("no such checkout session")
 			},
 		},
@@ -38,10 +39,11 @@ func TestSyncQueueDoesNotRetainUnknownSessions(t *testing.T) {
 	// must not accumulate a permanent queue for every distinct ID submitted.
 	for index := 0; index < 100; index++ {
 		err := handler.SyncCheckoutSession(context.Background(), SyncCheckoutSessionInput{
-			CheckoutSessionID: fmt.Sprintf("cs_unknown_%d", index),
+			CheckoutSessionID:      fmt.Sprintf("cs_unknown_%d", index),
+			RequireRecordedSession: true,
 		})
-		if err == nil {
-			t.Fatal("sync of an unknown checkout session unexpectedly succeeded")
+		if !errors.Is(err, ErrCheckoutSessionNotFound) {
+			t.Fatalf("unknown checkout session sync error = %v", err)
 		}
 	}
 

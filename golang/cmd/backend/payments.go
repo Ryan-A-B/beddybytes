@@ -16,12 +16,13 @@ func addPaymentRoutes(router *mux.Router, eventLog eventlog.EventLog, key interf
 	apiOrigin := strings.TrimRight(internal.EnvStringOrFatal("API_ORIGIN"), "/")
 	secretKey := internal.EnvStringOrFatal("STRIPE_SECRET_KEY")
 	commandHandler := paymentrepository.NewStripeCommandHandler(paymentrepository.NewStripeCommandHandlerInput{
-		EventLog:      eventLog,
-		Client:        stripe.NewClient(secretKey),
-		WebhookSecret: internal.EnvStringOrFatal("STRIPE_WEBHOOK_SECRET"),
-		PriceID:       internal.EnvStringOrFatal("STRIPE_PERPETUAL_PRICE_ID"),
-		SuccessURL:    apiOrigin + "/payments/stripe/success?session_id={CHECKOUT_SESSION_ID}",
-		CancelURL:     apiOrigin + "/payments/stripe/cancel",
+		EventLog:           eventLog,
+		Client:             stripe.NewClient(secretKey),
+		WebhookSecret:      internal.EnvStringOrFatal("STRIPE_WEBHOOK_SECRET"),
+		PriceID:            internal.EnvStringOrFatal("STRIPE_PERPETUAL_PRICE_ID"),
+		PerpetualProductID: internal.EnvStringOrFatal("STRIPE_PERPETUAL_PRODUCT_ID"),
+		SuccessURL:         apiOrigin + "/payments/stripe/success?session_id={CHECKOUT_SESSION_ID}",
+		CancelURL:          apiOrigin + "/payments/stripe/cancel",
 	})
 	handlers := payments.Handlers{
 		Commands:    commandHandler,

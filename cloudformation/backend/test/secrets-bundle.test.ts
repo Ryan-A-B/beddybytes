@@ -48,7 +48,7 @@ test('environment bundles retain the legacy export and wire ECS and MQTT to matc
             const names = container.Secrets.map((s: any) => s.Name).sort();
             assert.deepEqual(names, [
                 'ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
-                'STRIPE_PERPETUAL_PRICE_ID', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
+                'STRIPE_PERPETUAL_PRICE_ID', 'STRIPE_PERPETUAL_PRODUCT_ID', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
             ]);
             for (const secret of container.Secrets) {
                 assert.deepEqual(secret.ValueFrom, stack.resolve(cdk.Fn.join('', [bundle.secretArn, `:${secret.Name}::`])));

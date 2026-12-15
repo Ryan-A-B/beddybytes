@@ -87,6 +87,7 @@ export class BackendStack extends cdk.Stack {
                 'STRIPE_SECRET_KEY': cdk.aws_ecs.Secret.fromSecretsManager(props.secrets_bundle, 'STRIPE_SECRET_KEY'),
                 'STRIPE_WEBHOOK_SECRET': cdk.aws_ecs.Secret.fromSecretsManager(props.secrets_bundle, 'STRIPE_WEBHOOK_SECRET'),
                 'STRIPE_PERPETUAL_PRICE_ID': cdk.aws_ecs.Secret.fromSecretsManager(props.secrets_bundle, 'STRIPE_PERPETUAL_PRICE_ID'),
+                'STRIPE_PERPETUAL_PRODUCT_ID': cdk.aws_ecs.Secret.fromSecretsManager(props.secrets_bundle, 'STRIPE_PERPETUAL_PRODUCT_ID'),
             },
             dockerLabels: {
                 'traefik.enable': 'true',

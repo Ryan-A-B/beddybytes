@@ -55,7 +55,7 @@ func TestCreateSetsClientReferenceIDToAccountID(t *testing.T) {
 	}
 }
 
-func TestRetrieveExpandsPaymentIntent(t *testing.T) {
+func TestRetrieveExpandsPaymentIntentAndLineItems(t *testing.T) {
 	var requests int
 	backend := stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{
 		MaxNetworkRetries: stripe.Int64(0),
@@ -66,6 +66,9 @@ func TestRetrieveExpandsPaymentIntent(t *testing.T) {
 			}
 			if expand := request.URL.Query().Get("expand[0]"); expand != "payment_intent" {
 				t.Errorf("expansion=%q, want payment_intent", expand)
+			}
+			if expand := request.URL.Query().Get("expand[1]"); expand != "line_items" {
+				t.Errorf("expansion=%q, want line_items", expand)
 			}
 			return &http.Response{
 				StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}},

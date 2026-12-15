@@ -12,6 +12,7 @@ import (
 	"github.com/Ryan-A-B/beddybytes/golang/internal/eventlog"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/events"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/fatal"
+	"github.com/Ryan-A-B/beddybytes/golang/internal/logx"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/models"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/paymentrepository/internal/checkoutsessions"
 	"github.com/Ryan-A-B/beddybytes/golang/internal/subscription"
@@ -32,6 +33,7 @@ type CommandHandler struct {
 	eventLog                  eventlog.EventLog
 	cursor                    int64
 	checkoutSessionRepository checkoutsessions.Repository
+	perpetualProductID        string
 
 	eligibleAccounts     map[string]*models.License
 	sessionInfoByAccount map[string]*CheckoutSessionInfo
@@ -55,12 +57,14 @@ func (info *CheckoutSessionInfo) HasExpired() bool {
 type NewCommandHandlerInput struct {
 	EventLog                  eventlog.EventLog
 	CheckoutSessionRepository checkoutsessions.Repository
+	PerpetualProductID        string
 }
 
 func NewCommandHandler(input NewCommandHandlerInput) *CommandHandler {
 	return &CommandHandler{
 		eventLog:                  input.EventLog,
 		checkoutSessionRepository: input.CheckoutSessionRepository,
+		perpetualProductID:        input.PerpetualProductID,
 
 		eligibleAccounts:     make(map[string]*models.License),
 		sessionInfoByAccount: make(map[string]*CheckoutSessionInfo),
@@ -185,11 +189,15 @@ func (handler *CommandHandler) RecordCheckoutSessionEvent(ctx context.Context, i
 	if notification == nil {
 		return nil
 	}
-	return handler.SyncCheckoutSession(ctx, SyncCheckoutSessionInput{CheckoutSessionID: notification.CheckoutSessionID})
+	return handler.SyncCheckoutSession(ctx, SyncCheckoutSessionInput{
+		CheckoutSessionID:      notification.CheckoutSessionID,
+		RequireRecordedSession: false,
+	})
 }
 
 type SyncCheckoutSessionInput struct {
-	CheckoutSessionID string
+	CheckoutSessionID      string
+	RequireRecordedSession bool
 }
 
 func (handler *CommandHandler) SyncCheckoutSession(ctx context.Context, input SyncCheckoutSessionInput) (err error) {
@@ -200,8 +208,11 @@ func (handler *CommandHandler) SyncCheckoutSession(ctx context.Context, input Sy
 			return
 		}
 		if _, exists := handler.sessionIDs[input.CheckoutSessionID]; !exists {
-			err = ErrCheckoutSessionNotFound
-			return
+			if input.RequireRecordedSession {
+				err = ErrCheckoutSessionNotFound
+				return
+			}
+			logx.Warnf("%v in event log: %q", ErrCheckoutSessionNotFound, input.CheckoutSessionID)
 		}
 		coalescingSyncQueue, ok := handler.coalescingSyncQueueByCheckoutSessionID[input.CheckoutSessionID]
 		if !ok {
@@ -248,6 +259,23 @@ func (handler *CommandHandler) syncCheckoutSession(ctx context.Context, checkout
 	session, err := handler.checkoutSessionRepository.Retrieve(ctx, checkoutSessionID)
 	if err != nil {
 		return err
+	}
+	if session == nil {
+		return errors.New("failed to retrieve checkout session")
+	} else if session.LineItems == nil {
+		logx.Warnf("Stripe checkout session %q has no line items", checkoutSessionID)
+	} else if session.LineItems.HasMore {
+		logx.Warnf("Stripe checkout session %q line items is incomplete", checkoutSessionID)
+	} else if len(session.LineItems.Data) != 1 {
+		logx.Warnf("Stripe checkout session %q has %d line items", checkoutSessionID, len(session.LineItems.Data))
+	} else if session.LineItems.Data[0] == nil {
+		logx.Warnf("Stripe checkout session %q line item is nil", checkoutSessionID)
+	} else if session.LineItems.Data[0].Price == nil {
+		logx.Warnf("Stripe checkout session %q line item has no price", checkoutSessionID)
+	} else if session.LineItems.Data[0].Price.Product == nil {
+		logx.Warnf("Stripe checkout session %q line item has no product", checkoutSessionID)
+	} else if session.LineItems.Data[0].Price.Product.ID != handler.perpetualProductID {
+		logx.Warnf("Stripe checkout session %q line item product ID %q does not match perpetual product ID %q", checkoutSessionID, session.LineItems.Data[0].Price.Product.ID, handler.perpetualProductID)
 	}
 	return handler.fulfillCheckout(ctx, session)
 }

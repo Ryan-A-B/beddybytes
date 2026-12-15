@@ -28,9 +28,10 @@ Run `npm run test:local` to verify the stack contains only the DNS record.
 
 ## Stripe configuration
 
-The backend task injects `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and
-`STRIPE_PERPETUAL_PRICE_ID` from matching JSON fields in its environment's
-backend secrets bundle. Populate those fields before deploying the backend.
+The backend task injects `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+`STRIPE_PERPETUAL_PRICE_ID`, and `STRIPE_PERPETUAL_PRODUCT_ID` from matching JSON
+fields in its environment's backend secrets bundle. Populate those fields before
+deploying the backend. The product ID is used to log checkout mismatches.
 The task also sets `FRONTEND_PAYMENT_CALLBACK_URL` to the environment's app
 `/payments/callback` URL. `API_ORIGIN` supplies the Stripe success/cancel origin.
 The webhook endpoint is `https://<api-host>/payments/stripe/webhook`.

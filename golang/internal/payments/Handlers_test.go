@@ -134,6 +134,9 @@ func TestSuccessSyncsSessionBeforeReturningToFrontend(t *testing.T) {
 		if input.CheckoutSessionID != "cs_test" {
 			t.Errorf("session ID=%q", input.CheckoutSessionID)
 		}
+		if !input.RequireRecordedSession {
+			t.Error("success callback must require a recorded session")
+		}
 		return nil
 	}})
 	response := httptest.NewRecorder()

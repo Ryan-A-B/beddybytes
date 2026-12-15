@@ -12,6 +12,7 @@ func TestPaymentRoutesRegisterConfiguredCallbacks(t *testing.T) {
 	t.Setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
 	t.Setenv("STRIPE_WEBHOOK_SECRET", "whsec_placeholder")
 	t.Setenv("STRIPE_PERPETUAL_PRICE_ID", "price_placeholder")
+	t.Setenv("STRIPE_PERPETUAL_PRODUCT_ID", "prod_placeholder")
 	t.Setenv("API_ORIGIN", "https://api.example")
 	t.Setenv("FRONTEND_PAYMENT_CALLBACK_URL", "https://app.example/payments/callback")
 	router := mux.NewRouter()
