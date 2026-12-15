@@ -35,7 +35,7 @@ const load_balancer_stack = new LoadBalancerStack(app, 'beddybytes-load-balancer
 new BackendStack(app, 'beddybytes-backend-prod', {
   deploy_env: 'prod',
   docker_repository: ci_stack.docker_repository,
-  docker_image_digest: 'sha256:de7bf9d6b55579f934d6f37483bd1f7a9c6e02e8c5525a558b8cff895e3a332d',
+  docker_image_digest: 'sha256:3acef325bec88a9db38107f8cdfd4d9494aa0f3346cdecf7ea86a11dd2536682',
   iot_authorizer_sha: 'bda13d3030a66d70cbfb96c8e2e03ead6923e6c340c8e2f3cfcb2c3049a0ff99',
   cluster: core_stack.cluster,
   secrets_bundle: secrets_stack.backend_bundles.prod,
@@ -47,7 +47,7 @@ new BackendStack(app, 'beddybytes-backend-prod', {
 new BackendStack(app, 'beddybytes-backend-qa', {
   deploy_env: 'qa',
   docker_repository: ci_stack.docker_repository,
-  docker_image_digest: 'sha256:de7bf9d6b55579f934d6f37483bd1f7a9c6e02e8c5525a558b8cff895e3a332d',
+  docker_image_digest: 'sha256:3acef325bec88a9db38107f8cdfd4d9494aa0f3346cdecf7ea86a11dd2536682',
   iot_authorizer_sha: 'bda13d3030a66d70cbfb96c8e2e03ead6923e6c340c8e2f3cfcb2c3049a0ff99',
   cluster: core_stack.cluster,
   secrets_bundle: secrets_stack.backend_bundles.qa,
