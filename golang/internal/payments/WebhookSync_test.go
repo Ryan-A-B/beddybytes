@@ -67,7 +67,7 @@ func TestSignedThinWebhookRetrievesAndAcknowledgesOnlyAfterDurableFulfillment(t 
 			var mismatchWarnings atomic.Int32
 			warn := logx.Warnf
 			logx.Warnf = func(format string, args ...any) {
-				if strings.Contains(fmt.Sprintf(format, args...), `has no line item for perpetual license product "prod_perpetual"`) {
+				if strings.Contains(format, "does not match perpetual product ID") {
 					mismatchWarnings.Add(1)
 				}
 				warn(format, args...)
